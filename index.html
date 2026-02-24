@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixelschaf</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Each "pixel" in the sprite is S×S real pixels
+const S = 6;
+
+// Color palette
+const COLORS = {
+  '_': null,       // transparent
+  'W': '#f5f5f5',  // white wool
+  'G': '#999999',  // gray wool outline
+  'B': '#111111',  // dark (head, legs, hooves)
+  'E': '#55aaff',  // blue eye
+};
+
+// Sheep sprite — 12 wide × 10 tall, default facing LEFT
+// When walking right the sprite is flipped horizontally.
+const FRAMES = [
+  // Frame A
+  [
+    '____GGGGGG__',
+    '___GWWWWWWG_',
+    'BBBWWWWWWWWG',
+    'BEBWWWWWWWWG',
+    'BBBWWWWWWWWG',
+    '___GWWWWWWG_',
+    '____GGGGGG__',
+    '____B___B___',
+    '____B___B___',
+    '____BB__BB__',
+  ],
+  // Frame B (legs shifted — creates a walking wobble)
+  [
+    '____GGGGGG__',
+    '___GWWWWWWG_',
+    'BBBWWWWWWWWG',
+    'BEBWWWWWWWWG',
+    'BBBWWWWWWWWG',
+    '___GWWWWWWG_',
+    '____GGGGGG__',
+    '___B____B___',
+    '___B____B___',
+    '___BB___BB__',
+  ],
+];
+
+const SPRITE_COLS = FRAMES[0][0].length;  // 12
+const SPRITE_ROWS = FRAMES[0].length;     // 10
+const SPRITE_W    = SPRITE_COLS * S;      // 72px
+const SPRITE_H    = SPRITE_ROWS * S;      // 60px
+
+// Sheep state
+let sheepX   = 120;
+let direction = 1;  // 1 = right, -1 = left
+const SPEED  = 1.5;
+let animFrame = 0;
+let animTick  = 0;
+const ANIM_RATE = 14; // game frames per animation step
+
+// Clouds
+const clouds = [0.08, 0.32, 0.57, 0.80].map(frac => ({
+  x:   frac * window.innerWidth,
+  y:   35 + Math.random() * 65,
+  r:   28 + Math.random() * 22,
+  spd: 0.12 + Math.random() * 0.18,
+}));
+
+// Draw a pixel-art sprite, optionally flipped horizontally
+function drawSprite(pixels, ox, oy, flipX) {
+  for (let row = 0; row < SPRITE_ROWS; row++) {
+    for (let col = 0; col < SPRITE_COLS; col++) {
+      const color = COLORS[pixels[row][col]];
+      if (!color) continue;
+      const px = flipX
+        ? ox + (SPRITE_COLS - 1 - col) * S
+        : ox + col * S;
+      ctx.fillStyle = color;
+      ctx.fillRect(px, oy + row * S, S, S);
+    }
+  }
+}
+
+// Draw a fluffy cloud from overlapping circles
+function drawCloud(x, y, r) {
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  const circles = [
+    [0,       0,      r      ],
+    [r * 0.9, -r*0.18, r*0.75],
+    [r * 1.7,  r*0.05, r*0.65],
+    [-r* 0.7,  r*0.10, r*0.55],
+  ];
+  circles.forEach(([dx, dy, cr]) => {
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, cr, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function loop() {
+  const W  = canvas.width;
+  const H  = canvas.height;
+  const gY = (H * 0.78) | 0; // y-coordinate where ground starts
+
+  // --- Update ---
+  sheepX += direction * SPEED;
+  const margin = 20;
+  if (sheepX + SPRITE_W > W - margin) { sheepX = W - SPRITE_W - margin; direction = -1; }
+  if (sheepX < margin)                { sheepX = margin;                 direction =  1; }
+
+  if (++animTick >= ANIM_RATE) { animTick = 0; animFrame ^= 1; }
+
+  clouds.forEach(c => { c.x += c.spd; if (c.x > W + c.r * 2) c.x = -c.r * 2; });
+
+  // --- Draw ---
+
+  // Sky gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, gY);
+  skyGrad.addColorStop(0, '#1565c0');
+  skyGrad.addColorStop(1, '#81d4fa');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, gY);
+
+  // Clouds
+  clouds.forEach(c => drawCloud(c.x, c.y, c.r));
+
+  // Ground (three layers for a grass edge)
+  ctx.fillStyle = '#2e7d32'; ctx.fillRect(0, gY,     W, H - gY);
+  ctx.fillStyle = '#43a047'; ctx.fillRect(0, gY,     W, 12);
+  ctx.fillStyle = '#66bb6a'; ctx.fillRect(0, gY,     W, 4);
+
+  // Sheep — flip sprite when moving right (default sprite faces left)
+  drawSprite(FRAMES[animFrame], sheepX, gY - SPRITE_H, direction === 1);
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
